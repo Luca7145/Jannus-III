@@ -46,7 +46,7 @@ public class JannusApi {
         try {
             http = new ApiHttpServer(event.getServer(), port, token);
             http.start();
-            LOGGER.info("[Jannus API] Escuchando en 127.0.0.1:{}", port);
+            LOGGER.info("[Jannus API] Escuchando en {}", http.address());
         } catch (Exception | LinkageError e) {
             // Nunca tumbar el servidor por culpa de la API.
             LOGGER.error("[Jannus API] No se pudo abrir la API en el puerto {}: {}", port, e.toString());

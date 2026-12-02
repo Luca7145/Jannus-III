@@ -44,6 +44,7 @@ public final class ApiServer {
     private HttpServer http;
     private final HttpClient modClient = HttpClient.newBuilder()
             .proxy(HttpClient.Builder.NO_PROXY)
+            .version(HttpClient.Version.HTTP_1_1)
             .connectTimeout(Duration.ofSeconds(3))
             .build();
 
@@ -156,7 +157,8 @@ public final class ApiServer {
             send(ex, 503, Map.of("error", "Interrumpido"));
             return;
         } catch (IOException e) {
-            send(ex, 503, Map.of("error", "El mod jannus-api no responde. ¿Está instalado en el servidor?"));
+            Log.agent("No se pudo hablar con el mod en " + target + ": " + e);
+            send(ex, 503, Map.of("error", "El mod jannus-api no responde: " + e));
             return;
         }
         ex.getResponseHeaders().set("Content-Type", "application/json; charset=utf-8");

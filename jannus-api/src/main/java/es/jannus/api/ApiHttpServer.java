@@ -55,7 +55,9 @@ public class ApiHttpServer {
     }
 
     public void start() throws IOException {
-        http = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), port), 0);
+        // 127.0.0.1 explícito (IPv4): getLoopbackAddress() puede devolver ::1 (IPv6) y entonces
+        // el agente, que se conecta a 127.0.0.1, no lo encuentra.
+        http = HttpServer.create(new InetSocketAddress(InetAddress.getByAddress(new byte[]{127, 0, 0, 1}), port), 0);
         http.createContext("/", this::handle);
         executor = Executors.newFixedThreadPool(2, r -> {
             Thread t = new Thread(r, "Jannus API HTTP");
@@ -64,6 +66,10 @@ public class ApiHttpServer {
         });
         http.setExecutor(executor);
         http.start();
+    }
+
+    public String address() {
+        return String.valueOf(http.getAddress());
     }
 
     public void stop() {
@@ -76,6 +82,7 @@ public class ApiHttpServer {
     }
 
     private void handle(HttpExchange ex) throws IOException {
+        JannusApi.LOGGER.debug("[Jannus API] {} {}", ex.getRequestMethod(), ex.getRequestURI());
         try {
             if (!authorized(ex)) {
                 send(ex, 401, error("Token incorrecto"));
@@ -92,9 +99,14 @@ public class ApiHttpServer {
             send(ex, 400, error(e.getMessage()));
         } catch (TimeoutException e) {
             send(ex, 503, error("El servidor está muy ocupado y no ha respondido a tiempo"));
-        } catch (Exception e) {
+        } catch (Throwable e) {
+            // Throwable y no Exception: si se escapa un Error, la petición se quedaría colgada.
             JannusApi.LOGGER.error("[Jannus API] Error atendiendo {}", ex.getRequestURI(), e);
-            send(ex, 500, error(e.toString()));
+            try {
+                send(ex, 500, error(e.toString()));
+            } catch (Throwable ignored) {
+                // La conexión ya está rota.
+            }
         } finally {
             ex.close();
         }
