@@ -13,3 +13,5 @@ banned-*.json
 
 .idea/
 *.log
+
+!jannus-api/gradle/wrapper/gradle-wrapper.jar
