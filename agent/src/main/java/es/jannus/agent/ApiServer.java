@@ -41,7 +41,12 @@ public final class ApiServer {
 
     private final Agent agent;
     private final byte[] token;
-    private HttpServer http;
+    private final List<HttpServer> servers = new java.util.concurrent.CopyOnWriteArrayList<>();
+    private final java.util.concurrent.ExecutorService executor = Executors.newFixedThreadPool(4, r -> {
+        Thread t = new Thread(r, "API");
+        t.setDaemon(true);
+        return t;
+    });
     private final HttpClient modClient = HttpClient.newBuilder()
             .proxy(HttpClient.Builder.NO_PROXY)
             .version(HttpClient.Version.HTTP_1_1)
@@ -53,18 +58,64 @@ public final class ApiServer {
         this.token = agent.config.apiToken.getBytes(StandardCharsets.UTF_8);
     }
 
+    /**
+     * Abre la API en cada dirección de apiBind. La primera tiene que funcionar
+     * (si no, el agente se cierra: suele ser que ya hay otro agente abierto). Las
+     * demás (p. ej. la IP de Tailscale) se reintentan cada 30 s si aún no existen.
+     */
     public void start() throws IOException {
         Config c = agent.config;
-        http = HttpServer.create(new InetSocketAddress(c.apiBind, c.apiPort), 0);
-        http.createContext("/api/", this::handle);
-        http.setExecutor(Executors.newFixedThreadPool(4));
-        http.start();
-        Log.agent("API escuchando en http://" + c.apiBind + ":" + c.apiPort + "/api/");
+        List<String> addresses = new ArrayList<>();
+        for (String a : c.apiBind.split(",")) {
+            if (!a.isBlank()) {
+                addresses.add(a.strip());
+            }
+        }
+        if (addresses.isEmpty()) {
+            addresses.add("127.0.0.1");
+        }
+        bind(addresses.get(0));
+        for (String address : addresses.subList(1, addresses.size())) {
+            try {
+                bind(address);
+            } catch (IOException e) {
+                Log.agent("Aún no puedo escuchar en " + address + " (" + e.getMessage()
+                        + "). ¿Tailscale está conectado? Lo reintento cada 30 s.");
+                retryLater(address);
+            }
+        }
+    }
+
+    private void bind(String address) throws IOException {
+        HttpServer server = HttpServer.create(new InetSocketAddress(address, agent.config.apiPort), 0);
+        server.createContext("/api/", this::handle);
+        server.setExecutor(executor);
+        server.start();
+        servers.add(server);
+        Log.agent("API escuchando en http://" + address + ":" + agent.config.apiPort + "/api/");
+    }
+
+    private void retryLater(String address) {
+        Thread t = new Thread(() -> {
+            while (true) {
+                try {
+                    Thread.sleep(30_000);
+                    bind(address);
+                    return;
+                } catch (InterruptedException e) {
+                    return;
+                } catch (IOException ignored) {
+                    // Seguimos esperando a que la dirección exista.
+                }
+            }
+        }, "Reintento API " + address);
+        t.setDaemon(true);
+        t.start();
     }
 
     public void stop() {
-        if (http != null) {
-            http.stop(0);
+        for (HttpServer s : servers) {
+            s.stop(0);
         }
     }
 

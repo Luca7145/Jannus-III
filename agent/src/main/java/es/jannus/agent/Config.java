@@ -5,6 +5,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
 import java.security.SecureRandom;
 import java.time.LocalTime;
 import java.util.HashMap;
@@ -74,6 +75,14 @@ public final class Config {
             }
             values.put(line.substring(0, eq).strip(), line.substring(eq + 1).strip());
         }
+        String token = values.get("apiToken");
+        if (token == null || token.isBlank()) {
+            token = newToken();
+            Files.writeString(file, System.lineSeparator() + "# Clave generada automáticamente" + System.lineSeparator()
+                    + "apiToken=" + token + System.lineSeparator(), StandardCharsets.UTF_8, StandardOpenOption.APPEND);
+            values.put("apiToken", token);
+            Log.agent("He generado una clave de API nueva. Escribe !token para verla.");
+        }
         return new Config(baseDir, values);
     }
 
@@ -94,9 +103,7 @@ public final class Config {
     }
 
     private static void writeDefault(Path file) throws IOException {
-        byte[] bytes = new byte[24];
-        new SecureRandom().nextBytes(bytes);
-        String token = HexFormat.of().formatHex(bytes);
+        String token = newToken();
         String content = """
                 # Configuración del agente de Jannus III
                 # Las rutas relativas se resuelven desde la carpeta del agente.
@@ -120,15 +127,23 @@ public final class Config {
                 # Segundos que se espera a que el servidor se apague antes de forzarlo
                 stopTimeoutSeconds=120
 
-                # API para la app. 127.0.0.1 = solo este PC. Más adelante pondremos la IP de Tailscale.
+                # API para la app. Direcciones separadas por comas: 127.0.0.1 = este PC;
+                # añade la IP de Tailscale (100.x.x.x) para usarla desde el móvil.
+                # Si Tailscale aún no está conectado, el agente lo reintenta cada 30 s.
                 apiBind=127.0.0.1
                 apiPort=8765
                 # Puerto interno del mod jannus-api (solo dentro de este PC)
                 modPort=8766
-                # Clave secreta de la app. No la compartas.
+                # Clave secreta de la app. No la compartas. Si borras esta línea se genera una nueva.
                 apiToken=%s
                 """.formatted(token);
         Files.writeString(file, content, StandardCharsets.UTF_8);
+    }
+
+    private static String newToken() {
+        byte[] bytes = new byte[24];
+        new SecureRandom().nextBytes(bytes);
+        return HexFormat.of().formatHex(bytes);
     }
 
     private static String get(Map<String, String> v, String key) {
