@@ -65,5 +65,20 @@ Todas las peticiones llevan la cabecera `Authorization: Bearer <apiToken>`.
 | `POST /api/backups` | Copia manual |
 | `POST /api/backups/restore?name=X` | Restaurar una copia |
 
+### Juego (`/api/game/...`, lo responde el mod jannus-api)
+
+Solo funciona con el servidor en marcha y el mod instalado; si no, responde `503`.
+
+| Método y ruta | Qué hace |
+|---|---|
+| `GET /api/game/info` | TPS, ms por tick, jugadores, versión |
+| `GET /api/game/players` | Jugadores conectados (vida, hambre, nivel, posición, dimensión, modo, ping, op) |
+| `GET /api/game/players/{nombre}/inventory` | Inventario (huecos 0-8 barra, 9-35 mochila, 36-39 armadura, 40 segunda mano) y cofre de ender |
+| `POST /api/game/players/{nombre}/inventory/remove?container=inventory\|ender&slot=N[&count=M]` | Quitar objetos de un hueco |
+| `POST /api/game/players/{nombre}/inventory/clear?container=inventory\|ender\|all` | Vaciar |
+| `POST /api/game/players/{nombre}/inventory/give?item=minecraft:diamond&count=N` | Dar objetos (si no caben, caen al suelo) |
+| `GET /api/game/chat?since=N` | Chat, entradas, salidas y muertes desde el N |
+| `POST /api/game/chat?from=Nombre` | Cuerpo = mensaje; sale en el juego como `[App] Nombre: mensaje` |
+
 Las operaciones largas se ponen en cola y responden enseguida (`202`); el resultado aparece en
 `/api/status` → `operation` y en la consola.

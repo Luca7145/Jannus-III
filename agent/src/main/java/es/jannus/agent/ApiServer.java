@@ -6,7 +6,11 @@ import com.sun.net.httpserver.HttpServer;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.net.InetSocketAddress;
+import java.net.URI;
 import java.net.URLDecoder;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.time.Duration;
@@ -30,6 +34,7 @@ import java.util.concurrent.Executors;
  * GET  /api/backups                 lista de copias
  * POST /api/backups                 crear copia manual
  * POST /api/backups/restore?name=X  restaurar una copia
+ * *    /api/game/...                 se reenvía al mod jannus-api (chat, jugadores, inventarios)
  * </pre>
  */
 public final class ApiServer {
@@ -37,6 +42,10 @@ public final class ApiServer {
     private final Agent agent;
     private final byte[] token;
     private HttpServer http;
+    private final HttpClient modClient = HttpClient.newBuilder()
+            .proxy(HttpClient.Builder.NO_PROXY)
+            .connectTimeout(Duration.ofSeconds(3))
+            .build();
 
     public ApiServer(Agent agent) {
         this.agent = agent;
@@ -102,7 +111,13 @@ public final class ApiServer {
                         return "Copia " + name + " restaurada";
                     }));
                 }
-                default -> send(ex, 404, Map.of("error", "Ruta desconocida: " + method + " " + path));
+                default -> {
+                    if (path.startsWith("/api/game/")) {
+                        proxyToMod(ex, method);
+                        return;
+                    }
+                    send(ex, 404, Map.of("error", "Ruta desconocida: " + method + " " + path));
+                }
             }
         } catch (IllegalStateException | IllegalArgumentException e) {
             send(ex, 409, Map.of("error", String.valueOf(e.getMessage())));
@@ -110,6 +125,46 @@ public final class ApiServer {
             send(ex, 500, Map.of("error", String.valueOf(e.getMessage())));
         } finally {
             ex.close();
+        }
+    }
+
+    /**
+     * Reenvía /api/game/... al mod jannus-api, que escucha dentro del servidor de
+     * Minecraft en 127.0.0.1:modPort.
+     */
+    private void proxyToMod(HttpExchange ex, String method) throws IOException {
+        if (!agent.server.isRunning()) {
+            send(ex, 503, Map.of("error", "El servidor no está en marcha (estado: " + agent.server.state() + ")"));
+            return;
+        }
+        String rest = ex.getRequestURI().getRawPath().substring("/api/game".length());
+        String query = ex.getRequestURI().getRawQuery();
+        URI target = URI.create("http://127.0.0.1:" + agent.config.modPort + rest + (query == null ? "" : "?" + query));
+        byte[] body = ex.getRequestBody().readAllBytes();
+        HttpRequest request = HttpRequest.newBuilder(target)
+                .timeout(Duration.ofSeconds(15))
+                .header("Authorization", "Bearer " + agent.server.modToken())
+                .header("Content-Type", "text/plain; charset=utf-8")
+                .method(method, body.length == 0 ? HttpRequest.BodyPublishers.noBody()
+                        : HttpRequest.BodyPublishers.ofByteArray(body))
+                .build();
+        HttpResponse<byte[]> response;
+        try {
+            response = modClient.send(request, HttpResponse.BodyHandlers.ofByteArray());
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            send(ex, 503, Map.of("error", "Interrumpido"));
+            return;
+        } catch (IOException e) {
+            send(ex, 503, Map.of("error", "El mod jannus-api no responde. ¿Está instalado en el servidor?"));
+            return;
+        }
+        ex.getResponseHeaders().set("Content-Type", "application/json; charset=utf-8");
+        ex.sendResponseHeaders(response.statusCode(), response.body().length == 0 ? -1 : response.body().length);
+        if (response.body().length > 0) {
+            try (OutputStream os = ex.getResponseBody()) {
+                os.write(response.body());
+            }
         }
     }
 

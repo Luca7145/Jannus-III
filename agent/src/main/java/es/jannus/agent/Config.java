@@ -30,6 +30,7 @@ public final class Config {
     public final int stopTimeoutSeconds;
     public final String apiBind;
     public final int apiPort;
+    public final int modPort;
     public final String apiToken;
 
     private Config(Path baseDir, Map<String, String> v) {
@@ -44,6 +45,7 @@ public final class Config {
         this.stopTimeoutSeconds = Integer.parseInt(get(v, "stopTimeoutSeconds"));
         this.apiBind = get(v, "apiBind");
         this.apiPort = Integer.parseInt(get(v, "apiPort"));
+        this.modPort = Integer.parseInt(get(v, "modPort"));
         this.apiToken = get(v, "apiToken");
         if (apiToken.length() < 16) {
             throw new IllegalArgumentException("apiToken es demasiado corto (mínimo 16 caracteres)");
@@ -76,17 +78,19 @@ public final class Config {
     }
 
     private static Map<String, String> defaults() {
-        return Map.of(
-                "serverDir", "..\\ForgeServer",
-                "java", "java",
-                "backupDir", "E:\\JannusBackups",
-                "backupTime", "05:00",
-                "backupsToKeep", "3",
-                "autoStart", "true",
-                "autoRestart", "true",
-                "stopTimeoutSeconds", "120",
-                "apiBind", "127.0.0.1",
-                "apiPort", "8765");
+        Map<String, String> m = new HashMap<>();
+        m.put("serverDir", "..\\ForgeServer");
+        m.put("java", "java");
+        m.put("backupDir", "E:\\JannusBackups");
+        m.put("backupTime", "05:00");
+        m.put("backupsToKeep", "3");
+        m.put("autoStart", "true");
+        m.put("autoRestart", "true");
+        m.put("stopTimeoutSeconds", "120");
+        m.put("apiBind", "127.0.0.1");
+        m.put("apiPort", "8765");
+        m.put("modPort", "8766");
+        return m;
     }
 
     private static void writeDefault(Path file) throws IOException {
@@ -119,6 +123,8 @@ public final class Config {
                 # API para la app. 127.0.0.1 = solo este PC. Más adelante pondremos la IP de Tailscale.
                 apiBind=127.0.0.1
                 apiPort=8765
+                # Puerto interno del mod jannus-api (solo dentro de este PC)
+                modPort=8766
                 # Clave secreta de la app. No la compartas.
                 apiToken=%s
                 """.formatted(token);

@@ -37,6 +37,8 @@ public final class ServerManager {
     private static final Duration CRASH_WINDOW = Duration.ofMinutes(10);
 
     private final Config config;
+    /** Clave interna entre el agente y el mod. Cambia cada vez que se abre el agente. */
+    private final String modToken = newToken();
     private final List<Consumer<String>> lineListeners = new CopyOnWriteArrayList<>();
     private final Deque<Instant> recentCrashes = new ArrayDeque<>();
 
@@ -59,6 +61,16 @@ public final class ServerManager {
 
     public void onStart(Runnable listener) {
         this.startListener = listener;
+    }
+
+    public String modToken() {
+        return modToken;
+    }
+
+    private static String newToken() {
+        byte[] b = new byte[24];
+        new java.security.SecureRandom().nextBytes(b);
+        return java.util.HexFormat.of().formatHex(b);
     }
 
     public State state() {
@@ -338,7 +350,9 @@ public final class ServerManager {
                 "-Dsun.stdout.encoding=UTF-8",
                 "-Dsun.stderr.encoding=UTF-8",
                 "-Dstdout.encoding=UTF-8",
-                "-Dstderr.encoding=UTF-8"));
+                "-Dstderr.encoding=UTF-8",
+                "-Djannus.api.port=" + config.modPort,
+                "-Djannus.api.token=" + modToken));
         tokens.add("nogui");
         return tokens;
     }
