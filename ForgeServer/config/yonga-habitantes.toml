@@ -1,0 +1,82 @@
+
+#Cuanto dura cada etapa, en dias reales de servidor encendido (1 dia = 24 horas = 1.728.000 ticks).
+[crecimiento]
+	#De bebe a nino
+	#Range: 0.01 ~ 365.0
+	bebe = 1.0
+	#De nino a joven
+	#Range: 0.01 ~ 365.0
+	nino = 2.5
+	#De joven a adulto
+	#Range: 0.01 ~ 365.0
+	joven = 5.0
+	#Lo que dura un embarazo (habitantes y jugadoras), en dias reales de servidor encendido.
+	#0.0139 = un dia de Minecraft (20 minutos); 1.0 = un dia real; 0.0035 = unos 5 minutos (para probar)
+	#Range: 0.001 ~ 30.0
+	embarazo = 0.0139
+	#Probabilidad de quedarse embarazada en cada noche juntos (hombre y mujer). 1.0 = siempre
+	#Range: 0.0 ~ 1.0
+	probabilidad_embarazo = 0.9
+
+[mundo]
+	#Los aldeanos de Minecraft se convierten en habitantes al aparecer
+	sustituirAldeanos = true
+	#Quitar el comerciante errante (y sus llamas)
+	quitarComercianteErrante = true
+	#Construir una taberna (con tabernero y tablón de encargos) junto a cada aldea
+	generarTabernas = true
+	#Los golems de hierro de las aldeas se cambian por guardias (los que hacen los jugadores no)
+	guardiasPorGolems = true
+	#Romance, matrimonio e hijos con habitantes (fase 5). Desactivalo para quitarlo todo.
+	romance = true
+
+#Conversacion con IA local (Ollama: https://ollama.com). Instala Ollama en el PC del servidor y
+#descarga el modelo con: ollama pull qwen3:4b   (rapido; si te sobra memoria de video: qwen3:8b, mas listo)
+#Para ver si cabe entero en la grafica: 'ollama ps' tiene que decir 100% GPU (si sale CPU, va muy lento).
+#Si la IA no responde, los habitantes contestan con frases sencillas.
+[ia]
+	#Usar la IA para las conversaciones
+	activada = true
+	#De donde sale la IA: "ollama" (en tu PC, ver abajo) u "online" (una API en internet
+	#compatible con OpenAI: Groq, Gemini, DeepSeek, OpenRouter...; ver la seccion [ia.online])
+	proveedor = "ollama"
+	#Direccion de Ollama
+	url = "http://127.0.0.1:11434"
+	#Modelo de Ollama
+	modelo = "qwen3:4b"
+	#Pedir al modelo que no 'piense' antes de responder (mucho mas rapido en qwen3)
+	sinPensar = true
+	#Creatividad de las respuestas (0 = siempre igual, 1,5 = muy loco)
+	#Range: 0.0 ~ 1.5
+	temperatura = 0.8
+	#Segundos maximos esperando una respuesta
+	#Range: 5 ~ 600
+	espera = 60
+	#Si el proveedor online dice que se ha llegado al limite de mensajes, el habitante espera
+	#en silencio (como si pensara) y se reintenta solo; esto es lo maximo que espera, en segundos
+	#Range: 0 ~ 600
+	espera_limite = 120
+	#Contexto del modelo en tokens (lo que 'cabe' en su cabeza a la vez). Mas = mas memoria de video.
+	#8192 basta para conversaciones largas; si la grafica va justa, 4096. qwen3 admite hasta 32768.
+	#Si la conversacion no cabe, se le mandan solo las frases mas recientes que quepan (lo demas, en sus notas).
+	#Range: 2048 ~ 32768
+	contexto = 8192
+	#Frases que recuerda literalmente de cada jugador (de los dos; el doble con quien aprecia mucho).
+	#Lo anterior lo resume en sus notas.
+	#Range: 4 ~ 200
+	frasesRecordadas = 40
+
+	#IA online (proveedor = "online"). Por defecto Groq, que tiene un plan gratuito sin tarjeta:
+	#  1. Registrate en https://console.groq.com  2. API Keys > Create API Key  3. Pega la clave aqui.
+	#Otros: Gemini  url = "https://generativelanguage.googleapis.com/v1beta/openai"  modelo = "gemini-3.1-flash-lite"
+	#       DeepSeek url = "https://api.deepseek.com"  modelo = "deepseek-chat"
+	#La clave es tuya: no la compartas (ni este archivo con ella dentro).
+	[ia.online]
+		#Direccion base de la API (sin /chat/completions)
+		url = "https://api.groq.com/openai/v1"
+		#Tu clave de la API
+		clave = ""
+		#Modelo. En Groq mira los disponibles en https://console.groq.com/docs/models
+		#(en Groq gratis: "openai/gpt-oss-120b" o, mas rapido y simple, "openai/gpt-oss-20b")
+		modelo = "openai/gpt-oss-120b"
+

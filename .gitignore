@@ -1,0 +1,15 @@
+# Mundo y datos que pesan mucho
+world/
+backups/
+logs/
+crash-reports/
+libraries/
+*.jar
+*.zip
+
+# Datos de jugadores (no hacen falta)
+usercache.json
+banned-*.json
+
+.idea/
+*.log

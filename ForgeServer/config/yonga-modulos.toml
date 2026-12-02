@@ -1,0 +1,13 @@
+
+#Activa o desactiva partes del mod Yonga.
+#Los cambios se aplican al REINICIAR el juego.
+#En multijugador, el servidor y los jugadores deben tener los mismos modulos activados.
+#Si desactivas un modulo en un mundo ya existente, sus objetos desapareceran de ese mundo.
+[modulos]
+	armas = true
+	sangrado = true
+	fe = true
+	roles = true
+	tabaco = true
+	habitantes = true
+
