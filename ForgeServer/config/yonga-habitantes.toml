@@ -11,12 +11,15 @@
 	#Range: 0.01 ~ 365.0
 	joven = 5.0
 	#Lo que dura un embarazo (habitantes y jugadoras), en dias reales de servidor encendido.
-	#0.0139 = un dia de Minecraft (20 minutos); 1.0 = un dia real; 0.0035 = unos 5 minutos (para probar)
+	#1.0 = un dia real (24 horas); 0.0139 = un dia de Minecraft (20 minutos); 0.0035 = unos 5 minutos (para probar)
 	#Range: 0.001 ~ 30.0
-	embarazo = 0.0139
+	embarazo = 1.0
 	#Probabilidad de quedarse embarazada en cada noche juntos (hombre y mujer). 1.0 = siempre
 	#Range: 0.0 ~ 1.0
 	probabilidad_embarazo = 0.9
+	#No lo toques: sirve para poner los tiempos nuevos cuando cambian en una version del mod
+	#Range: 0 ~ 1000
+	version = 2
 
 [mundo]
 	#Los aldeanos de Minecraft se convierten en habitantes al aparecer

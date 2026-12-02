@@ -1,0 +1,5 @@
+# Contiene la clave secreta de la API
+agent.properties
+agent.log
+target/
+build/

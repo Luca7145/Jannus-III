@@ -1,0 +1,184 @@
+package es.jannus.agent;
+
+import com.sun.net.httpserver.HttpExchange;
+import com.sun.net.httpserver.HttpServer;
+
+import java.io.IOException;
+import java.io.OutputStream;
+import java.net.InetSocketAddress;
+import java.net.URLDecoder;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.Executors;
+
+/**
+ * API HTTP para la app. Todas las rutas piden la cabecera
+ * {@code Authorization: Bearer <apiToken>}.
+ *
+ * <pre>
+ * GET  /api/status                  estado del servidor, operación en curso y copias
+ * GET  /api/console?since=N         líneas de consola desde la N
+ * POST /api/command                 cuerpo = comando (texto plano)
+ * POST /api/server/start|stop|restart
+ * GET  /api/backups                 lista de copias
+ * POST /api/backups                 crear copia manual
+ * POST /api/backups/restore?name=X  restaurar una copia
+ * </pre>
+ */
+public final class ApiServer {
+
+    private final Agent agent;
+    private final byte[] token;
+    private HttpServer http;
+
+    public ApiServer(Agent agent) {
+        this.agent = agent;
+        this.token = agent.config.apiToken.getBytes(StandardCharsets.UTF_8);
+    }
+
+    public void start() throws IOException {
+        Config c = agent.config;
+        http = HttpServer.create(new InetSocketAddress(c.apiBind, c.apiPort), 0);
+        http.createContext("/api/", this::handle);
+        http.setExecutor(Executors.newFixedThreadPool(4));
+        http.start();
+        Log.agent("API escuchando en http://" + c.apiBind + ":" + c.apiPort + "/api/");
+    }
+
+    public void stop() {
+        if (http != null) {
+            http.stop(0);
+        }
+    }
+
+    private void handle(HttpExchange ex) throws IOException {
+        try {
+            if (!authorized(ex)) {
+                send(ex, 401, Map.of("error", "Token incorrecto"));
+                return;
+            }
+            String method = ex.getRequestMethod();
+            String path = ex.getRequestURI().getPath();
+            Map<String, String> query = parseQuery(ex.getRequestURI().getRawQuery());
+
+            switch (method + " " + path) {
+                case "GET /api/status" -> send(ex, 200, status());
+                case "GET /api/console" -> {
+                    long since = parseLong(query.get("since"), 0);
+                    Log.Slice slice = Log.since(since);
+                    send(ex, 200, Map.of("next", slice.next(), "lines", slice.lines()));
+                }
+                case "POST /api/command" -> {
+                    String body = new String(ex.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
+                    agent.server.sendCommand(body);
+                    send(ex, 200, Map.of("ok", true));
+                }
+                case "POST /api/server/start" -> accepted(ex, agent.submit("Arrancar servidor", () -> {
+                    agent.server.start();
+                    return "Servidor arrancando";
+                }));
+                case "POST /api/server/stop" -> accepted(ex, agent.submit("Parar servidor", () -> {
+                    agent.server.stop();
+                    return "Servidor parado";
+                }));
+                case "POST /api/server/restart" -> accepted(ex, agent.submit("Reiniciar servidor", () -> {
+                    agent.restart();
+                    return "Servidor reiniciado";
+                }));
+                case "GET /api/backups" -> send(ex, 200, Map.of("backups", backups()));
+                case "POST /api/backups" -> accepted(ex, agent.submit("Copia manual", () ->
+                        "Copia creada: " + agent.backups.backup(true).getFileName()));
+                case "POST /api/backups/restore" -> {
+                    String name = query.get("name");
+                    accepted(ex, agent.submit("Restaurar " + name, () -> {
+                        agent.backups.restore(name);
+                        return "Copia " + name + " restaurada";
+                    }));
+                }
+                default -> send(ex, 404, Map.of("error", "Ruta desconocida: " + method + " " + path));
+            }
+        } catch (IllegalStateException | IllegalArgumentException e) {
+            send(ex, 409, Map.of("error", String.valueOf(e.getMessage())));
+        } catch (Exception e) {
+            send(ex, 500, Map.of("error", String.valueOf(e.getMessage())));
+        } finally {
+            ex.close();
+        }
+    }
+
+    private boolean authorized(HttpExchange ex) {
+        String header = ex.getRequestHeaders().getFirst("Authorization");
+        if (header == null || !header.startsWith("Bearer ")) {
+            return false;
+        }
+        byte[] given = header.substring(7).strip().getBytes(StandardCharsets.UTF_8);
+        return MessageDigest.isEqual(given, token);
+    }
+
+    private Map<String, Object> status() throws IOException {
+        Map<String, Object> m = new LinkedHashMap<>();
+        ServerManager s = agent.server;
+        m.put("state", s.state().name());
+        Instant started = s.startedAt();
+        m.put("uptimeSeconds", started == null ? null : Duration.between(started, Instant.now()).toSeconds());
+        m.put("operation", agent.operationStatus());
+        m.put("nextBackup", agent.nextBackup() == null ? null : agent.nextBackup().toString());
+        m.put("backups", backups());
+        return m;
+    }
+
+    private List<Map<String, Object>> backups() throws IOException {
+        List<Map<String, Object>> list = new ArrayList<>();
+        for (BackupManager.Backup b : agent.backups.list()) {
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("name", b.name());
+            m.put("type", b.manual() ? "manual" : "auto");
+            m.put("created", b.created().toString());
+            m.put("sizeBytes", b.size());
+            list.add(m);
+        }
+        return list;
+    }
+
+    private void accepted(HttpExchange ex, String message) throws IOException {
+        send(ex, 202, Map.of("ok", true, "message", message));
+    }
+
+    private static void send(HttpExchange ex, int code, Object body) throws IOException {
+        byte[] bytes = Json.write(body).getBytes(StandardCharsets.UTF_8);
+        ex.getResponseHeaders().set("Content-Type", "application/json; charset=utf-8");
+        ex.sendResponseHeaders(code, bytes.length);
+        try (OutputStream os = ex.getResponseBody()) {
+            os.write(bytes);
+        }
+    }
+
+    private static Map<String, String> parseQuery(String raw) {
+        Map<String, String> m = new HashMap<>();
+        if (raw == null || raw.isEmpty()) {
+            return m;
+        }
+        for (String part : raw.split("&")) {
+            int eq = part.indexOf('=');
+            String k = eq < 0 ? part : part.substring(0, eq);
+            String v = eq < 0 ? "" : part.substring(eq + 1);
+            m.put(URLDecoder.decode(k, StandardCharsets.UTF_8), URLDecoder.decode(v, StandardCharsets.UTF_8));
+        }
+        return m;
+    }
+
+    private static long parseLong(String s, long def) {
+        try {
+            return s == null ? def : Long.parseLong(s);
+        } catch (NumberFormatException e) {
+            return def;
+        }
+    }
+}
